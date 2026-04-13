@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Moodwave — Beat Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Unbounded:wght@300;700;900&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#07080d;
+  --s1:#0d0f18;
+  --s2:#12141f;
+  --border:#1e2133;
+  --text:#dde1f5;
+  --muted:#4a4f6e;
+  --c1:#7c6cff;
+  --c2:#ff6c7c;
+  --c3:#6cffcc;
+  --c4:#ffc46c;
+  --mono:'DM Mono',monospace;
+  --display:'Unbounded',sans-serif;
+}
+
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--mono);overflow:hidden}
+
+/* ── LAYOUT ── */
+#root{display:grid;grid-template-rows:60px 1fr 220px;height:100vh;gap:0}
+
+/* ── TOPBAR ── */
+#topbar{
+  display:flex;align-items:center;padding:0 24px;gap:16px;
+  border-bottom:1px solid var(--border);background:var(--s1);
+  position:relative;z-index:10;
+}
+#logo{font-family:var(--display);font-size:1rem;font-weight:900;letter-spacing:-1px}
+#logo em{font-style:normal;color:var(--c1)}
+
+#mood-form{display:flex;flex:1;max-width:520px;margin-left:auto;margin-right:auto;gap:8px}
+#mood-input{
+  flex:1;background:var(--s2);border:1px solid var(--border);color:var(--text);
+  padding:8px 14px;border-radius:8px;font-family:var(--mono);font-size:0.8rem;
+  outline:none;transition:border-color 0.2s;
+}
+#mood-input:focus{border-color:var(--c1)}
+#mood-input::placeholder{color:var(--muted)}
+#generate-btn{
+  background:var(--c1);color:#000;border:none;
+  padding:8px 18px;border-radius:8px;font-family:var(--display);
+  font-size:0.62rem;font-weight:700;cursor:pointer;letter-spacing:0.5px;
+  transition:opacity 0.15s,transform 0.1s;white-space:nowrap;
+}
+#generate-btn:hover{opacity:0.85}
+#generate-btn:active{transform:scale(0.97)}
+#generate-btn:disabled{opacity:0.4;cursor:not-allowed}
+
+.bpm-badge{
+  font-size:0.7rem;color:var(--muted);display:flex;align-items:center;gap:6px;
+}
+.bpm-badge b{color:var(--c3);font-weight:500}
+
+/* ── VIZ AREA ── */
+#viz-area{position:relative;overflow:hidden}
+#viz-canvas{width:100%;height:100%;display:block}
+#overlay{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:10px;pointer-events:none;transition:opacity 0.6s;
+}
+#overlay-title{font-family:var(--display);font-size:2rem;font-weight:900;letter-spacing:-2px;text-align:center}
+#overlay-sub{font-size:0.72rem;color:var(--muted);text-align:center}
+#playing-pill{
+  position:absolute;top:16px;right:16px;
+  background:rgba(13,15,24,0.85);border:1px solid var(--border);
+  padding:5px 12px;border-radius:20px;font-size:0.68rem;color:var(--muted);
+  display:flex;align-items:center;gap:8px;backdrop-filter:blur(4px);
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:none}
+.dot.pulse{background:var(--c3);animation:blink 0.6s infinite alternate}
+@keyframes blink{to{opacity:0.2}}
+
+/* ── SEQUENCER PANEL ── */
+#seq-panel{
+  background:var(--s1);border-top:1px solid var(--border);
+  display:grid;grid-template-columns:80px 1fr 140px;
+  align-items:start;padding:16px;gap:16px;overflow:hidden;
+}
+
+/* Track labels */
+#track-labels{display:flex;flex-direction:column;gap:6px;padding-top:26px}
+.track-label{
+  height:32px;display:flex;align-items:center;
+  font-size:0.65rem;font-weight:500;letter-spacing:1px;
+  text-transform:uppercase;color:var(--muted);
+}
+
+/* Grid */
+#seq-grid{overflow-x:auto}
+#seq-header{
+  display:grid;grid-template-columns:repeat(16,1fr);gap:4px;
+  margin-bottom:6px;padding-right:4px;
+}
+.beat-num{font-size:0.6rem;color:var(--muted);text-align:center}
+.beat-num.quarter{color:var(--c1)}
+
+#seq-tracks{display:flex;flex-direction:column;gap:6px}
+.track-row{display:grid;grid-template-columns:repeat(16,1fr);gap:4px}
+.step{
+  height:32px;border-radius:5px;cursor:pointer;
+  background:var(--s2);border:1px solid var(--border);
+  transition:background 0.08s,border-color 0.08s,transform 0.05s;
+  position:relative;
+}
+.step.on{border-color:transparent}
+.step:hover{filter:brightness(1.3)}
+.step:active{transform:scale(0.92)}
+.step.active-beat{outline:2px solid rgba(255,255,255,0.3);outline-offset:-2px}
+
+/* Track colors */
+.track-0 .step.on{background:var(--c1)}
+.track-1 .step.on{background:var(--c2)}
+.track-2 .step.on{background:var(--c3)}
+.track-3 .step.on{background:var(--c4)}
+.track-4 .step.on{background:#c46cff}
+
+/* Controls */
+#controls{display:flex;flex-direction:column;gap:10px;padding-top:22px}
+#play-btn{
+  background:transparent;border:1px solid var(--c3);color:var(--c3);
+  padding:10px;border-radius:8px;font-family:var(--display);font-size:0.65rem;
+  font-weight:700;cursor:pointer;letter-spacing:1px;transition:all 0.15s;
+}
+#play-btn:hover{background:rgba(108,255,204,0.08)}
+#play-btn.playing{border-color:var(--c2);color:var(--c2)}
+
+.ctrl-row{display:flex;flex-direction:column;gap:3px}
+.ctrl-label{font-size:0.6rem;color:var(--muted);display:flex;justify-content:space-between}
+.ctrl-label b{color:var(--text);font-weight:500}
+input[type=range]{
+  width:100%;-webkit-appearance:none;height:3px;
+  background:var(--border);border-radius:2px;outline:none;cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:12px;height:12px;
+  border-radius:50%;background:var(--c1);cursor:pointer;
+}
+
+#clear-seq{
+  background:transparent;border:1px solid var(--border);color:var(--muted);
+  padding:7px;border-radius:8px;font-family:var(--mono);font-size:0.65rem;
+  cursor:pointer;transition:all 0.15s;
+}
+#clear-seq:hover{border-color:var(--c2);color:var(--c2)}
+
+@media(max-width:700px){
+  #root{grid-template-rows:auto 300px auto}
+  #mood-form{max-width:none}
+  #seq-panel{grid-template-columns:60px 1fr;grid-template-rows:auto auto}
+  #controls{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;padding-top:8px}
+}
+</style>
+</head>
+<body>
+<div id="root">
+
+<!-- TOPBAR -->
+<header id="topbar">
+  <div id="logo"><em>mood</em>wave</div>
+
+  <form id="mood-form" role="search">
+    <label for="mood-input" class="sr-only">Describe a mood or vibe</label>
+    <input id="mood-input" type="text" placeholder="describe a vibe… e.g. rainy night in tokyo" autocomplete="off" maxlength="80"/>
+    <button id="generate-btn" type="submit">GENERATE ↗</button>
+  </form>
+
+  <div class="bpm-badge">BPM <b id="bpm-display">120</b></div>
+</header>
+
+<!-- VIZ -->
+<main id="viz-area" aria-label="Audio visualization canvas">
+  <canvas id="viz-canvas"></canvas>
+  <div id="overlay">
+    <div id="overlay-title">TYPE A VIBE</div>
+    <div id="overlay-sub">generate a beat pattern from any mood or description</div>
+  </div>
+  <div id="playing-pill">
+    <div class="dot" id="pulse-dot"></div>
+    <span id="playing-label">stopped</span>
+  </div>
+</main>
+
+<!-- SEQUENCER -->
+<section id="seq-panel" aria-label="Beat sequencer">
+  <div id="track-labels">
+    <div class="track-label">KICK</div>
+    <div class="track-label">SNARE</div>
+    <div class="track-label">HI-HAT</div>
+    <div class="track-label">BASS</div>
+    <div class="track-label">PERC</div>
+  </div>
+
+  <div id="seq-grid">
+    <div id="seq-header"></div>
+    <div id="seq-tracks"></div>
+  </div>
+
+  <div id="controls">
+    <button id="play-btn">▶ PLAY</button>
+    <div class="ctrl-row">
+      <div class="ctrl-label">BPM <b id="bpm-val">120</b></div>
+      <input type="range" id="bpm-slider" min="60" max="200" step="1" value="120"/>
+    </div>
+    <div class="ctrl-row">
+      <div class="ctrl-label">VOL <b id="vol-val">80</b></div>
+      <input type="range" id="vol-slider" min="0" max="100" step="1" value="80"/>
+    </div>
+    <button id="clear-seq">CLEAR</button>
+  </div>
+</section>
+
+</div>
+
+<script>
+/* ══════════════════════════════════════
+   MOODWAVE — Beat Studio
+   Skills: DOM, ES6 classes, Fetch API,
+   Web Audio API, Canvas, Events, CSS
+══════════════════════════════════════ */
+
+/* ── SEQUENCER DATA ── */
+const TRACKS = 5;
+const STEPS  = 16;
+let grid = Array.from({length:TRACKS}, () => new Array(STEPS).fill(false));
+let currentStep = -1;
+let isPlaying = false;
+let bpm = 120;
+let volume = 0.8;
+let intervalId = null;
+
+/* ── MOOD → PALETTE ── */
+const MOODS = {
+  sad:    {c1:'#4a6eff',c2:'#7c6cff',c3:'#2a3a6e',title:'MELANCHOLY',bpm:75},
+  happy:  {c1:'#ffc46c',c2:'#ff6c7c',c3:'#ff946c',title:'EUPHORIA',bpm:138},
+  dark:   {c1:'#ff2244',c2:'#6c00ff',c3:'#220011',title:'OMINOUS',bpm:90},
+  calm:   {c1:'#6cffcc',c2:'#4a9eff',c3:'#1a3a4e',title:'STILLNESS',bpm:72},
+  hype:   {c1:'#ff6c7c',c2:'#ffc46c',c3:'#ff4400',title:'HYPE',bpm:160},
+  lo_fi:  {c1:'#c46cff',c2:'#7c6cff',c3:'#3a2a5e',title:'LO\u2011FI',bpm:85},
+  angry:  {c1:'#ff2244',c2:'#ff6c00',c3:'#440011',title:'RAGE',bpm:175},
+  dreamy: {c1:'#b06cff',c2:'#6cbfff',c3:'#1a1a3e',title:'DREAMSCAPE',bpm:80},
+  rain:   {c1:'#4a9eff',c2:'#6cffcc',c3:'#0a2a3e',title:'RAINY NIGHT',bpm:78},
+  focus:  {c1:'#6cffcc',c2:'#4a6eff',c3:'#0a1a2e',title:'DEEP FOCUS',bpm:95},
+};
+
+function detectMood(text) {
+  const t = text.toLowerCase();
+  if (/sad|cry|depress|lonely|miss|hurt/.test(t))    return 'sad';
+  if (/happy|joy|excit|sun|bright|fun|celebrat/.test(t)) return 'happy';
+  if (/dark|evil|sinister|horror|danger/.test(t))    return 'dark';
+  if (/calm|peace|quiet|serene|relax|zen/.test(t))   return 'calm';
+  if (/hype|lit|party|fire|energy|banger/.test(t))   return 'hype';
+  if (/lo.fi|lofi|chill|study|coffee/.test(t))       return 'lo_fi';
+  if (/ang|rage|furio|mad|punch/.test(t))            return 'angry';
+  if (/dream|float|cloud|ethereal|space/.test(t))    return 'dreamy';
+  if (/rain|drizzle|storm|wet|tokyo|night/.test(t))  return 'rain';
+  if (/focus|work|code|produc|concentrat/.test(t))   return 'focus';
+  return 'lo_fi';
+}
+
+/* ── BEAT PATTERNS per mood ── */
+const PATTERNS = {
+  sad:    [[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+           [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+           [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1],
+           [1,0,0,1,0,0,1,0,0,0,1,0,0,0,0,0],
+           [0,0,1,0,0,0,0,1,0,0,1,0,0,1,0,0]],
+
+  happy:  [[1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0],
+           [0,0,1,0,0,1,0,0,0,0,1,0,0,1,0,0],
+           [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+           [1,0,1,0,0,1,0,0,1,0,1,0,0,0,1,0],
+           [0,1,0,0,1,0,1,0,0,1,0,0,1,0,0,1]],
+
+  dark:   [[1,0,0,0,0,0,0,1,1,0,0,0,0,0,1,0],
+           [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1],
+           [0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,0],
+           [1,1,0,0,1,0,0,0,1,0,0,0,1,1,0,0],
+           [1,0,0,1,0,0,0,0,1,0,0,1,0,0,0,1]],
+
+  calm:   [[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+           [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+           [0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0],
+           [1,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0],
+           [0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0]],
+
+  hype:   [[1,0,1,0,1,0,1,0,1,1,0,1,0,1,1,0],
+           [0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,1],
+           [1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1],
+           [1,1,0,1,0,0,1,0,1,1,0,0,0,1,0,1],
+           [0,1,1,0,1,1,0,1,0,1,1,0,1,1,0,1]],
+
+  lo_fi:  [[1,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0],
+           [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1],
+           [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,0],
+           [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1],
+           [0,0,1,0,0,0,0,0,0,1,0,0,0,0,1,0]],
+
+  angry:  [[1,0,1,1,0,1,0,1,1,0,1,0,1,1,1,0],
+           [0,0,1,0,1,0,0,1,0,0,1,0,1,0,1,0],
+           [1,1,0,1,1,0,1,0,1,1,0,1,1,0,1,1],
+           [1,1,1,0,0,1,1,0,1,1,1,0,0,1,0,1],
+           [1,0,0,1,0,1,1,0,0,1,0,1,0,0,1,1]],
+
+  dreamy: [[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+           [0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0],
+           [0,0,1,0,0,1,0,0,0,0,1,0,0,1,0,0],
+           [1,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0],
+           [0,1,0,0,0,0,0,1,0,0,0,1,0,0,0,0]],
+
+  rain:   [[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+           [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+           [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+           [1,0,0,1,0,0,0,0,1,0,0,1,0,0,0,0],
+           [0,0,1,0,0,0,1,0,0,1,0,0,0,1,0,0]],
+
+  focus:  [[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+           [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+           [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1],
+           [1,0,0,1,0,0,1,0,0,0,1,0,0,0,1,0],
+           [0,0,1,0,0,1,0,0,0,0,0,1,0,1,0,0]],
+};
+
+/* ── CURRENT PALETTE ── */
+let palette = MOODS.lo_fi;
+
+/* ── SEQUENCER UI ── */
+const seqHeader  = document.getElementById('seq-header');
+const seqTracks  = document.getElementById('seq-tracks');
+
+for(let s=0;s<STEPS;s++){
+  const d=document.createElement('div');
+  d.className='beat-num'+(s%4===0?' quarter':'');
+  d.textContent=s%4===0?Math.floor(s/4)+1:'·';
+  seqHeader.appendChild(d);
+}
+
+for(let t=0;t<TRACKS;t++){
+  const row=document.createElement('div');
+  row.className=`track-row track-${t}`;
+  for(let s=0;s<STEPS;s++){
+    const cell=document.createElement('div');
+    cell.className='step';
+    cell.dataset.track=t;
+    cell.dataset.step=s;
+    cell.setAttribute('role','checkbox');
+    cell.setAttribute('aria-label',`Track ${t+1} step ${s+1}`);
+    cell.addEventListener('click',()=>{
+      grid[t][s]=!grid[t][s];
+      cell.classList.toggle('on',grid[t][s]);
+      cell.setAttribute('aria-checked',grid[t][s]);
+    });
+    row.appendChild(cell);
+  }
+  seqTracks.appendChild(row);
+}
+
+function applyGridToUI(){
+  document.querySelectorAll('.step').forEach(cell=>{
+    const t=+cell.dataset.track, s=+cell.dataset.step;
+    cell.classList.toggle('on', grid[t][s]);
+  });
+}
+
+function highlightBeat(step){
+  document.querySelectorAll('.step').forEach(cell=>{
+    cell.classList.toggle('active-beat', +cell.dataset.step===step);
+  });
+}
+
+/* ── WEB AUDIO ── */
+let audioCtx = null;
+function getAudioCtx(){
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playSound(track, when){
+  const ctx=getAudioCtx();
+  const g=ctx.createGain();
+  g.gain.setValueAtTime(volume*0.9, when);
+  g.connect(ctx.destination);
+
+  const buf=ctx.createBuffer(1,ctx.sampleRate*0.4,ctx.sampleRate);
+  const d=buf.getChannelData(0);
+
+  if(track===0){ // KICK
+    const osc=ctx.createOscillator();
+    const kg=ctx.createGain();
+    osc.connect(kg); kg.connect(ctx.destination);
+    osc.frequency.setValueAtTime(150,when);
+    osc.frequency.exponentialRampToValueAtTime(0.01,when+0.5);
+    kg.gain.setValueAtTime(volume*1.2,when);
+    kg.gain.exponentialRampToValueAtTime(0.001,when+0.5);
+    osc.start(when); osc.stop(when+0.5);
+  } else if(track===1){ // SNARE
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-(i/d.length));
+    const src=ctx.createBufferSource();
+    const f=ctx.createBiquadFilter();
+    f.type='highpass'; f.frequency.value=2000;
+    src.buffer=buf; src.connect(f); f.connect(g);
+    g.gain.setValueAtTime(volume*0.7,when);
+    g.gain.exponentialRampToValueAtTime(0.001,when+0.18);
+    src.start(when);
+  } else if(track===2){ // HI-HAT
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-(i/(d.length*0.1)));
+    const src=ctx.createBufferSource();
+    const f=ctx.createBiquadFilter();
+    f.type='highpass'; f.frequency.value=8000;
+    src.buffer=buf; src.connect(f); f.connect(g);
+    g.gain.setValueAtTime(volume*0.4,when);
+    g.gain.exponentialRampToValueAtTime(0.001,when+0.06);
+    src.start(when);
+  } else if(track===3){ // BASS
+    const osc=ctx.createOscillator();
+    const bg=ctx.createGain();
+    osc.type='sawtooth';
+    osc.connect(bg); bg.connect(ctx.destination);
+    const notes=[55,55,73,82];
+    osc.frequency.setValueAtTime(notes[Math.floor(Math.random()*notes.length)],when);
+    bg.gain.setValueAtTime(volume*0.5,when);
+    bg.gain.exponentialRampToValueAtTime(0.001,when+0.3);
+    osc.start(when); osc.stop(when+0.3);
+  } else { // PERC
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/2000);
+    const src=ctx.createBufferSource();
+    src.buffer=buf; src.connect(g);
+    g.gain.setValueAtTime(volume*0.5,when);
+    g.gain.exponentialRampToValueAtTime(0.001,when+0.12);
+    src.start(when);
+  }
+}
+
+/* ── PLAYBACK ── */
+function stepInterval(){ return 60000/bpm/4; }
+
+function startPlay(){
+  getAudioCtx().resume();
+  isPlaying=true;
+  document.getElementById('play-btn').textContent='■ STOP';
+  document.getElementById('play-btn').classList.add('playing');
+  document.getElementById('pulse-dot').classList.add('pulse');
+  document.getElementById('playing-label').textContent='playing';
+
+  intervalId=setInterval(()=>{
+    currentStep=(currentStep+1)%STEPS;
+    highlightBeat(currentStep);
+    const when=audioCtx.currentTime+0.01;
+    for(let t=0;t<TRACKS;t++){
+      if(grid[t][currentStep]) playSound(t,when);
+    }
+    vizBeat(currentStep);
+  }, stepInterval());
+}
+
+function stopPlay(){
+  isPlaying=false;
+  clearInterval(intervalId);
+  currentStep=-1;
+  highlightBeat(-1);
+  document.getElementById('play-btn').textContent='▶ PLAY';
+  document.getElementById('play-btn').classList.remove('playing');
+  document.getElementById('pulse-dot').classList.remove('pulse');
+  document.getElementById('playing-label').textContent='stopped';
+}
+
+document.getElementById('play-btn').addEventListener('click',()=>{
+  isPlaying ? stopPlay() : startPlay();
+});
+
+/* BPM slider */
+const bpmSlider=document.getElementById('bpm-slider');
+bpmSlider.addEventListener('input',()=>{
+  bpm=+bpmSlider.value;
+  document.getElementById('bpm-val').textContent=bpm;
+  document.getElementById('bpm-display').textContent=bpm;
+  if(isPlaying){ clearInterval(intervalId); startPlay(); }
+});
+
+/* Volume slider */
+document.getElementById('vol-slider').addEventListener('input',e=>{
+  volume=e.target.value/100;
+  document.getElementById('vol-val').textContent=e.target.value;
+});
+
+/* Clear */
+document.getElementById('clear-seq').addEventListener('click',()=>{
+  grid=Array.from({length:TRACKS},()=>new Array(STEPS).fill(false));
+  applyGridToUI();
+});
+
+/* ── CANVAS VIZ ── */
+const canvas=document.getElementById('viz-canvas');
+const ctx2=canvas.getContext('2d');
+let W,H;
+
+function resizeCanvas(){
+  W=canvas.width=canvas.offsetWidth;
+  H=canvas.height=canvas.offsetHeight;
+}
+resizeCanvas();
+window.addEventListener('resize',resizeCanvas);
+
+// Waveform data
+let wavePoints=[];
+let beatFlash=0;
+let beatParticles=[];
+
+function vizBeat(step){
+  beatFlash=1;
+  const hasKick=grid[0][step];
+  const hasSnare=grid[1][step];
+  const n=hasKick?8:hasSnare?5:2;
+  for(let i=0;i<n;i++){
+    beatParticles.push({
+      x:Math.random()*W, y:Math.random()*H,
+      vx:(Math.random()-0.5)*6,
+      vy:(Math.random()-0.5)*6,
+      r:Math.random()*4+2,
+      life:1,
+      color:hasKick?palette.c1:hasSnare?palette.c2:palette.c3,
+    });
+  }
+}
+
+let phase=0;
+function drawViz(){
+  requestAnimationFrame(drawViz);
+  ctx2.fillStyle='rgba(7,8,13,0.25)';
+  ctx2.fillRect(0,0,W,H);
+
+  phase+=0.012;
+
+  // Wave
+  const amp=H*0.18*(1+beatFlash*0.4);
+  ctx2.beginPath();
+  ctx2.moveTo(0,H/2);
+  for(let x=0;x<=W;x+=2){
+    const t=x/W;
+    const y=H/2
+      + Math.sin(t*6+phase)*amp*0.6
+      + Math.sin(t*11-phase*1.4)*amp*0.25
+      + Math.sin(t*3+phase*0.7)*amp*0.35;
+    if(x===0) ctx2.moveTo(x,y); else ctx2.lineTo(x,y);
+  }
+  const grad=ctx2.createLinearGradient(0,0,W,0);
+  grad.addColorStop(0,palette.c1+'88');
+  grad.addColorStop(0.5,palette.c2+'cc');
+  grad.addColorStop(1,palette.c3+'88');
+  ctx2.strokeStyle=grad;
+  ctx2.lineWidth=2+beatFlash*3;
+  ctx2.shadowBlur=beatFlash*20;
+  ctx2.shadowColor=palette.c1;
+  ctx2.stroke();
+  ctx2.shadowBlur=0;
+
+  // Mirror wave
+  ctx2.beginPath();
+  for(let x=0;x<=W;x+=2){
+    const t=x/W;
+    const y=H/2
+      - Math.sin(t*6+phase)*amp*0.4
+      - Math.sin(t*11-phase*1.4)*amp*0.15;
+    if(x===0) ctx2.moveTo(x,y); else ctx2.lineTo(x,y);
+  }
+  ctx2.strokeStyle=palette.c3+'44';
+  ctx2.lineWidth=1;
+  ctx2.stroke();
+
+  // Frequency bars
+  const bars=64;
+  const bw=W/bars;
+  for(let i=0;i<bars;i++){
+    const t=i/bars;
+    const noise=Math.sin(t*20+phase*3)*0.5+0.5;
+    const bh=(H*0.35)*noise*(isPlaying?1+beatFlash*0.5:0.3);
+    const hue=i/bars;
+    ctx2.fillStyle=`hsla(${200+hue*120},80%,65%,0.15)`;
+    ctx2.fillRect(i*bw, H/2-bh/2, bw-2, bh);
+  }
+
+  // Beat particles
+  for(let i=beatParticles.length-1;i>=0;i--){
+    const p=beatParticles[i];
+    p.x+=p.vx; p.y+=p.vy;
+    p.life-=0.03;
+    p.r*=0.97;
+    if(p.life<=0){ beatParticles.splice(i,1); continue; }
+    ctx2.beginPath();
+    ctx2.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx2.fillStyle=p.color+Math.floor(p.life*255).toString(16).padStart(2,'0');
+    ctx2.fill();
+  }
+
+  // Step indicator line
+  if(isPlaying && currentStep>=0){
+    const x=(currentStep/STEPS)*W;
+    ctx2.strokeStyle=palette.c3+'99';
+    ctx2.lineWidth=1;
+    ctx2.setLineDash([4,4]);
+    ctx2.beginPath();
+    ctx2.moveTo(x,0); ctx2.lineTo(x,H);
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+  }
+
+  // Orbit dots
+  const orbs=6;
+  for(let i=0;i<orbs;i++){
+    const a=phase*0.8+i*(Math.PI*2/orbs);
+    const r=Math.min(W,H)*0.22;
+    const x=W/2+Math.cos(a)*r;
+    const y=H/2+Math.sin(a)*r*0.4;
+    const sz=3+Math.sin(a*3+phase)*2;
+    ctx2.beginPath();
+    ctx2.arc(x,y,sz,0,Math.PI*2);
+    ctx2.fillStyle=i%2===0?palette.c1+'99':palette.c2+'99';
+    ctx2.fill();
+  }
+
+  beatFlash*=0.85;
+}
+drawViz();
+
+/* ── MOOD GENERATOR ── */
+const moodForm=document.getElementById('mood-form');
+const moodInput=document.getElementById('mood-input');
+const generateBtn=document.getElementById('generate-btn');
+const overlayTitle=document.getElementById('overlay-title');
+const overlayEl=document.getElementById('overlay');
+
+moodForm.addEventListener('submit', async(e)=>{
+  e.preventDefault();
+  const text=moodInput.value.trim();
+  if(!text) return;
+
+  generateBtn.disabled=true;
+  generateBtn.textContent='GENERATING…';
+
+  const moodKey=detectMood(text);
+  palette=MOODS[moodKey];
+  overlayTitle.textContent=palette.title;
+  overlayEl.style.opacity='0';
+  setTimeout(()=>{ overlayEl.style.opacity='0'; },600);
+
+  // Update BPM
+  bpm=palette.bpm;
+  bpmSlider.value=bpm;
+  document.getElementById('bpm-val').textContent=bpm;
+  document.getElementById('bpm-display').textContent=bpm;
+
+  // Load pattern
+  const pat=PATTERNS[moodKey];
+  grid=pat.map(row=>[...row].map(v=>!!v));
+  applyGridToUI();
+
+  // Restart if playing
+  if(isPlaying){ stopPlay(); setTimeout(startPlay,100); }
+
+  // Animate title
+  overlayTitle.style.color=palette.c1;
+
+  generateBtn.disabled=false;
+  generateBtn.textContent='GENERATE ↗';
+  moodInput.value='';
+});
+
+/* initial hint animation */
+let hintPhase=0;
+const titleColors=[MOODS.calm.c1,MOODS.hype.c1,MOODS.dreamy.c1,MOODS.rain.c1];
+setInterval(()=>{
+  if(overlayEl.style.opacity!=='0'){
+    overlayTitle.style.color=titleColors[hintPhase%titleColors.length];
+    hintPhase++;
+  }
+},900);
+</script>
+</body>
+</html>
